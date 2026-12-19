@@ -1,0 +1,10 @@
+# Exploratory testing charters (run with: ata run --mode explore).
+charters:
+  - id: EXP-001
+    title: Explore the main navigation
+    mission: Find broken links, inconsistent labels and error handling problems in the primary navigation.
+    focus:
+      - Every navigation entry opens the right page
+      - Back/forward/reload keep a consistent state
+      - Keyboard navigation and visible focus
+    time_box_minutes: 10

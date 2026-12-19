@@ -1,0 +1,3 @@
+id,title,step,action,expected,tags,priority
+ACME-030,Sort products by price,1,Open the products page,The product list is shown,sorting,3
+ACME-030,,2,"Choose ""Price (low to high)"" in the Sort by dropdown","The first product is ""Bike Light"" ($12.50) and the last is ""Trail Backpack"" ($49.99)",,

@@ -1,0 +1,21 @@
+# Example test cases. Each item is one manual test case executed by the agent.
+# Steps: 'action' + 'expected'. Template values: {{data.x}}, {{persona.username}}, {{unique}}, {{date:+1d}} ...
+suite: Example suite
+defaults:
+  tags: [example]
+tests:
+  - id: EX-001
+    title: Home page loads for a signed-in user
+    priority: 1
+    tags: [smoke]
+    steps:
+      - action: Open the home page
+        expected: The main navigation is visible and no error message is shown
+
+  - id: EX-002
+    title: Search returns matching results
+    steps:
+      - action: Search for "laptop" using the search box
+        expected: A list of results is displayed and every result title mentions "laptop"
+      - action: Open the first result
+        expected: The detail page shows the same title as in the result list

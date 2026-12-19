@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Checkout - Acme Shop</title><link rel="stylesheet" href="styles.css"></head>
+<body data-page="checkout">
+<header id="app-header"></header>
+<main>
+  <h1>Checkout: Your Information</h1>
+  <form id="checkout-form" aria-label="Shipping information" novalidate>
+    <label for="first-name">First Name</label>
+    <input id="first-name" data-test="first-name">
+    <label for="last-name">Last Name</label>
+    <input id="last-name" data-test="last-name">
+    <label for="postal-code">Postal Code</label>
+    <input id="postal-code" data-test="postal-code">
+    <p id="checkout-errors" class="error" role="alert" data-test="checkout-error"></p>
+    <button type="submit" data-test="continue">Place order</button>
+    <a href="cart.html">Back to cart</a>
+  </form>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

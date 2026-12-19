@@ -1,0 +1,12 @@
+id: verdict_discipline
+title: Verdict discipline
+applies_to: [execute, explore]
+severity: error
+text: |
+  - Never report passed unless you observed behaviour that matches the expected result. "No error visible" is not a pass.
+  - Never pass a step when the data shown belongs to another user, record or environment, or when a read-only view prevented the required action.
+  - Before reporting failed: retry the observation once (wait, re-snapshot or reload where safe) to rule out timing, and confirm you used the right element, data and persona.
+  - observed must quote the actual text, value or state that contradicts or confirms the expectation.
+  - A failure in a setup step (login, navigation, data preparation) is blocked with the right category, not a product defect of the feature under test - unless the setup step itself is the feature being tested.
+  - blocked is for genuine external obstacles, never a way to avoid a difficult step.
+  - The overall status must follow the steps: failed if any step failed; otherwise blocked if any step was blocked; passed only when every step passed (or was legitimately skipped).

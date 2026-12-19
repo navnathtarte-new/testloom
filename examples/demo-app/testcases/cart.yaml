@@ -1,0 +1,45 @@
+suite: Cart
+defaults:
+  tags: [cart]
+tests:
+  - id: ACME-001
+    title: Add a product to the cart
+    priority: 1
+    tags: [smoke]
+    start_url: /inventory.html
+    steps:
+      - action: Add the "Trail Backpack" to the cart from the products page
+        expected: The button for Trail Backpack changes to "Remove" and the cart badge shows 1
+      - action: Open the cart
+        expected: The cart lists "Trail Backpack" with price $49.99 and the total is $49.99
+
+  - id: ACME-002
+    title: Remove a product from the cart
+    priority: 2
+    start_url: /inventory.html
+    preconditions:
+      - The cart is empty
+    steps:
+      - action: Add the "Bike Light" to the cart and open the cart
+        expected: The cart lists "Bike Light"
+      - action: Remove "Bike Light" from the cart
+        expected: The message "Your cart is empty." is shown and the Checkout button is disabled
+
+  - id: ACME-003
+    title: Scripted smoke - products are listed (deterministic, no LLM)
+    tags: [smoke, scripted]
+    start_url: /inventory.html
+    steps:
+      - action: Open the products page
+        expected: The heading "Products" is visible
+        do:
+          - navigate: /inventory.html
+        checks:
+          - text_visible: Products
+          - url_contains: /inventory.html
+      - action: Add the Bike Light to the cart
+        expected: The cart badge shows 1
+        do:
+          - click: {testid: add-bike-light, testid_attr: data-test}
+        checks:
+          - text_equals: {testid: cart-badge, testid_attr: data-test, value: "1"}

@@ -1,0 +1,9 @@
+id: environment_agnostic_code
+title: Environment-agnostic test code
+applies_to: [generate, heal]
+severity: error
+text: |
+  - Never hard-code environment-specific values in test code: base URLs/hosts, credentials, tokens, tenant or record IDs, GUIDs, dates that will expire. Use the project's configuration, fixtures, data builders and helpers.
+  - Credentials and secrets must come from the project's existing secret/config mechanism - never from literals.
+  - Prefer the project's established locator strategy (test ids, roles, page objects) over brittle CSS/XPath chains and indexes.
+  - Wait on conditions (element state, response, URL) - never on fixed sleeps.

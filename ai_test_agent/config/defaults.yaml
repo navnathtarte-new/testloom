@@ -1,0 +1,315 @@
+# Built-in defaults for every project. A project's project.yaml only needs the
+# keys it wants to change. Layering (later wins):
+#   this file < project.yaml < environments.<env>.overrides < ATA_* env vars < --set key=value < CLI flags
+# Any string value may use ${VAR}, ${VAR:-default} or ${VAR:?error message}.
+
+version: 1
+
+project:
+  name: ""
+  description: ""
+
+environment: ""
+environments: {}
+
+default_persona: ""
+personas: {}
+
+auth:
+  strategy: none
+  login_url: ""
+  verify_url: ""
+  form:
+    username_selector: ""
+    password_selector: ""
+    submit_selector: ""
+    next_selector: ""
+    totp_selector: ""
+    totp_submit_selector: ""
+  steps: []
+  script: ""
+  success:
+    url_contains: ""
+    url_not_contains: ""
+    selector: ""
+    text: ""
+    timeout_s: 45
+  logged_out:
+    url_contains: []
+    selector: ""
+  session_cache: run
+  identity_check:
+    expression: ""
+    expect_contains: ""
+  retries: 1
+
+browser:
+  engine: chromium
+  channel: ""
+  executable_path: ""
+  headless: auto
+  connect_cdp: ""
+  reuse_cdp_context: false
+  args: []
+  viewport:
+    width: 1440
+    height: 900
+  device: ""
+  locale: ""
+  timezone: ""
+  ignore_https_errors: false
+  proxy: ""
+  slow_mo_ms: 0
+  action_timeout_s: 15
+  navigation_timeout_s: 45
+  test_id_attributes: [data-testid, data-test, data-qa, data-cy, data-test-id]
+  init_scripts: []
+  dialogs: accept
+  downloads: true
+  record:
+    trace: retain-on-failure
+    video: "off"
+    har: false
+    screenshots: each_step
+    screenshot_format: jpeg
+    full_page_on_failure: true
+
+llm:
+  provider: anthropic
+  model: ""
+  base_url: ""
+  path: ""
+  api_key: ""
+  api_key_env: ""
+  auth_header: ""
+  auth_scheme: ""
+  anthropic_version: "2023-06-01"
+  model_in_body: true
+  extra_headers: {}
+  body_extras: {}
+  api_version: ""
+  deployment: ""
+  max_tokens_param: max_tokens
+  max_tokens: 4096
+  temperature: 0
+  timeout_s: 180
+  max_retries: 4
+  retry_backoff_s: 2
+  prompt_caching: true
+  vision: true
+  context_window: 200000
+  ca_bundle: ""
+  verify_ssl: true
+  proxy: ""
+  pricing:
+    input_per_mtok: 0
+    output_per_mtok: 0
+    cache_read_per_mtok: null    # null = derived from input_per_mtok (Anthropic x0.1, OpenAI x0.5)
+    cache_write_per_mtok: null   # null = derived from input_per_mtok (Anthropic x1.25)
+
+agent:
+  max_tool_calls: 150
+  max_minutes: 20
+  max_input_tokens: 3000000
+  max_output_tokens: 150000
+  max_nudges: 6
+  max_consecutive_errors: 6
+  repeat_limit: 3
+  eval_streak_limit: 10
+  progress_window: 30
+  tool_output_max_chars: 12000
+  snapshot_max_chars: 24000
+  keep_snapshots: 2
+  keep_images: 1
+  compaction_threshold: 0.6
+  verdict_review:
+    enabled: true
+    challenge_unverified_pass: true
+    double_check_failures: true
+    max_challenges: 3
+  allow_evaluate: true
+  auto_snapshot: auto
+  interactive: auto
+  tool_plugins: []
+  run_budget:
+    max_cost_usd: 0
+    max_total_tokens: 0
+    max_minutes: 0
+
+run:
+  mode: execute
+  strategy: auto
+  workers: 1
+  retries: 0
+  retry_on: [error]
+  fail_on: [failed, error]
+  shuffle: false
+
+guardrails:
+  allowed_domains: []
+  block_external_navigation: true
+  destructive_keywords:
+    - delete
+    - remove
+    - destroy
+    - purge
+    - erase
+    - terminate
+    - deactivate
+    - cancel subscription
+    - close account
+    - pay
+    - payment
+    - purchase
+    - place order
+    - submit order
+    - transfer
+    - refund
+    - reset password
+    - unsubscribe
+  destructive_policy: confirm
+  read_only: false
+  redact_patterns: []
+
+http_tool:
+  enabled: false
+  allowed_hosts: []
+  allow_app_host: true
+  timeout_s: 30
+
+data:
+  vars: {}
+  unique_prefix: ATA
+  files_dir: data
+
+sources:
+  default: files
+  files:
+    paths:
+      - "testcases/**/*.yaml"
+      - "testcases/**/*.yml"
+      - "testcases/**/*.json"
+      - "testcases/**/*.feature"
+      - "testcases/**/*.md"
+      - "testcases/**/*.csv"
+    charters:
+      - "charters/**/*.yaml"
+      - "charters/**/*.yml"
+    id_tag_pattern: "^@?(?:id[:=])?([A-Za-z][A-Za-z0-9]*[-_]\\d+)$"
+  azure_devops:
+    org_url: ""
+    project: ""
+    pat_env: ADO_PAT
+    auth_scheme: ""
+    api_version: "7.1"
+    persona_tag_prefix: "persona:"
+    configuration: ""
+    outcome_map: {}
+    attach: [final_screenshot, failed_step_screenshots, html_report]
+  testrail:
+    url: ""
+    user_env: TESTRAIL_USER
+    api_key_env: TESTRAIL_API_KEY
+    project_id: 0
+    suite_id: 0
+    status_map: {}
+    attach_screenshots: true
+  jira_xray:
+    deployment: cloud
+    jira_url: ""
+    xray_url: "https://xray.cloud.getxray.app"
+    client_id_env: XRAY_CLIENT_ID
+    client_secret_env: XRAY_CLIENT_SECRET
+    token_env: JIRA_TOKEN
+    project_key: ""
+    status_map: {}
+    attach_screenshots: true
+
+code:
+  root: "."
+  language: ""
+  framework: ""
+  test_path_template: ""
+  examples: []
+  conventions: ""
+  conventions_file: ""
+  read_globs: ["**/*"]
+  write_globs: []
+  deny_globs:
+    - ".git/**"
+    - ".github/**"
+    - "**/.env"
+    - "**/.env.*"
+    - "**/*.pem"
+    - "**/*.key"
+    - "**/node_modules/**"
+    - "**/.ata/auth/**"
+  newline: auto
+  max_file_chars: 60000
+  commands:
+    compile: ""
+    test: ""
+    test_single: ""
+    allow: []
+    timeout_s: 900
+    env: {}
+    output_tail_lines: 150
+  results:
+    junit_globs: []
+  max_iterations: 4
+  revert_on_failure: true
+  quality_gates:
+    forbid_hardcoded_base_url: true
+    forbid_secret_values: true
+    anti_weakening: true
+    forbid_patterns: []
+  heal:
+    verify_runs: 1
+    flaky_reruns: 2
+
+explore:
+  time_box_minutes: 15
+  fail_on_severity: major
+  monitors:
+    console_errors: true
+    page_errors: true
+    http_errors: true
+    http_error_min_status: 500
+    broken_images: true
+    accessibility: true
+
+learning:
+  enabled: true
+  dir: .ata
+  replay: auto
+  replay_min_passes: 1
+  require_checks: true
+  facts_max: 300
+  facts_inject_max: 25
+
+reporting:
+  output_dir: ata-results
+  formats: [json, junit, html, markdown]
+  embed_screenshots: false
+  defect_drafts: true
+  publish: []
+  junit_suite_name: ""
+  junit_blocked_as: skipped
+  github_step_summary: auto
+
+prompts:
+  app_context: ""
+  app_context_file: ""
+  overrides_dir: prompts
+  extra_instructions: ""
+
+rules:
+  dirs: [rules]
+  disable: []
+
+hooks:
+  python_paths: []
+  before_run: ""
+  before_test: ""
+  after_test: ""
+  after_run: ""

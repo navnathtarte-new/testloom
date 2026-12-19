@@ -1,0 +1,12 @@
+charters:
+  - id: EXP-CART
+    title: Explore cart and checkout robustness
+    mission: >
+      Find functional, data-consistency and usability problems in the cart and checkout flow:
+      totals, badge counts, validation messages and navigation.
+    focus:
+      - Cart badge, row prices and total always agree
+      - Checkout validation for empty, whitespace-only and over-long values
+      - Back/reload during checkout
+    start_url: /inventory.html
+    time_box_minutes: 10

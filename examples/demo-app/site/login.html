@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sign in - Acme Shop</title><link rel="stylesheet" href="styles.css"></head>
+<body data-page="login">
+<main>
+  <h1>Sign in to Acme Shop</h1>
+  <form id="login-form" aria-label="Sign in" novalidate>
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" data-test="username">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" data-test="password">
+    <p id="login-error" class="error" role="alert" data-test="login-error"></p>
+    <button type="submit" data-test="login-button">Log in</button>
+  </form>
+  <p>Demo accounts: <code>demo.user</code> and <code>locked.user</code>.</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

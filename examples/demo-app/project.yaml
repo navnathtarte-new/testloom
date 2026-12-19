@@ -1,0 +1,70 @@
+# Example project: the bundled "Acme Shop" demo application.
+#   1. ata demo                                   (serves the app on http://127.0.0.1:8765)
+#   2. export ANTHROPIC_API_KEY=...               (or configure another provider under llm:)
+#   3. ata doctor -p examples/demo-app
+#   4. ata run -p examples/demo-app --tags smoke
+version: 1
+
+project:
+  name: acme-shop-demo
+  description: Bundled demo shop used to try ai-test-agent end to end.
+
+environment: local
+environments:
+  local:
+    base_url: "${DEMO_BASE_URL:-http://127.0.0.1:8765}"
+
+default_persona: shopper
+personas:
+  shopper:
+    description: Regular customer with a working account
+    username: demo.user
+    password: "${DEMO_PASSWORD:-demo-pass-123}"
+  anonymous:
+    description: Visitor who is not signed in
+    auth_strategy: none
+
+auth:
+  strategy: form
+  login_url: /login.html
+  verify_url: /inventory.html
+  form:
+    username_selector: "#username"
+    password_selector: "#password"
+    submit_selector: "[data-test=login-button]"
+  success:
+    url_contains: /inventory.html
+    timeout_s: 15
+  logged_out:
+    url_contains: [/login.html]
+  identity_check:
+    expression: "document.querySelector('[data-test=current-user]')?.textContent || ''"
+    expect_contains: "{{persona.username}}"
+
+browser:
+  test_id_attributes: [data-test]
+  record:
+    trace: retain-on-failure
+    screenshots: each_step
+
+llm:
+  provider: anthropic
+  model: "${ATA_LLM_MODEL:-claude-sonnet-4-5}"
+  api_key_env: ANTHROPIC_API_KEY
+  pricing: {input_per_mtok: 3.0, output_per_mtok: 15.0, cache_read_per_mtok: 0.3, cache_write_per_mtok: 3.75}
+
+agent:
+  max_minutes: 10
+  run_budget:
+    max_cost_usd: 5
+
+data:
+  vars:
+    locked_user: locked.user
+    locked_password: "${DEMO_PASSWORD:-demo-pass-123}"
+
+prompts:
+  app_context_file: context.md
+
+explore:
+  fail_on_severity: major

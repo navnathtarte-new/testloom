@@ -1,0 +1,4 @@
+# Run output and saved browser sessions must never be committed.
+ata-results/
+.ata/auth/
+*.env

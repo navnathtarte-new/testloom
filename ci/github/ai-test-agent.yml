@@ -1,0 +1,223 @@
+# ai-test-agent - GitHub Actions template
+# ---------------------------------------------------------------------------------------------------------
+# Copy to .github/workflows/ai-test-agent.yml in the repository that contains your ata project.
+# Works on GitHub-hosted runners and on locked-down self-hosted runners; everything environment-specific
+# comes from repository variables and secrets - no edits needed for a new project.
+#
+# Repository VARIABLES (Settings > Secrets and variables > Actions > Variables), all optional:
+#   ATA_PROJECT          path to the project folder/file          (default: qa/ata)
+#   ATA_AGENT_DIR        path of the ai-driven-test-agent folder   (default: ai-driven-test-agent)
+#   ATA_RUNNER           runs-on label, e.g. ubuntu-latest or a self-hosted label (default: ubuntu-latest)
+#   ATA_SETUP_PYTHON     "false" on runners that must use the system python (no actions/setup-python)
+#   ATA_BROWSER_CHANNEL  chrome | msedge -> use the runner's installed browser (no browser download)
+#   ATA_SHARDS           JSON list for parallel shards, e.g. [1,2,3]   (default: [1])
+#   ATA_PR_BASE          base branch for proposed changes           (default: the triggering branch)
+# Windows runners are supported (bootstrap.ps1 is used automatically; other steps run in Git Bash).
+# Repository SECRETS:
+#   ANTHROPIC_API_KEY / OPENAI_API_KEY / AZURE_OPENAI_API_KEY / ATA_LLM_API_KEY   (whichever your llm config uses)
+#   ATA_SECRETS_DOTENV   multi-line KEY=VALUE file with application secrets (APP_USER=..., APP_PASSWORD=..., ADO_PAT=...)
+#   ATA_PIP_INDEX_URL    private package index URL incl. credentials (e.g. Artifactory/JFrog), optional
+# ---------------------------------------------------------------------------------------------------------
+name: AI Test Agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "execute | explore | replay | generate | heal"
+        type: choice
+        options: [execute, explore, replay, generate, heal]
+        default: execute
+      environment:
+        description: "Environment name from project.yaml (empty = project default)"
+        default: ""
+      tests:
+        description: "Test ids/keys, comma separated (empty = all)"
+        default: ""
+      tags:
+        description: "Only tests with any of these tags (comma separated)"
+        default: ""
+      selection:
+        description: "Extra selection arguments, e.g. --source azure_devops --plan 12 --suite 34"
+        default: ""
+      workers:
+        description: "Parallel browser workers per shard (generate/heal always use 1)"
+        default: "2"
+      max_cost_usd:
+        description: "Run budget in USD (0 = unlimited)"
+        default: "20"
+      publish:
+        description: "Publish results to: azure_devops,testrail,jira_xray (empty = none)"
+        default: ""
+      open_pr:
+        description: "Open a PR with generated/healed tests and learned replays"
+        type: boolean
+        default: true
+  # schedule:
+  #   - cron: "0 2 * * 1-5"        # nightly regression (uses the defaults above)
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ai-test-agent-${{ github.ref }}-${{ inputs.environment || 'default' }}
+  cancel-in-progress: false
+
+env:
+  ATA_PROJECT: ${{ vars.ATA_PROJECT || 'qa/ata' }}
+  ATA_AGENT_DIR: ${{ vars.ATA_AGENT_DIR || 'ai-driven-test-agent' }}
+  ATA_BROWSER_CHANNEL: ${{ vars.ATA_BROWSER_CHANNEL }}
+  PYTHONUNBUFFERED: "1"
+  CI: "true"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  run:
+    name: run (shard ${{ matrix.shard }})
+    runs-on: ${{ vars.ATA_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(vars.ATA_SHARDS || '[1]') }}
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+      ATA_LLM_API_KEY: ${{ secrets.ATA_LLM_API_KEY }}
+      RUN_DIR: ata-results/run-${{ github.run_id }}-${{ matrix.shard }}
+    outputs:
+      exit_code: ${{ steps.run.outputs.exit_code }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        if: ${{ vars.ATA_SETUP_PYTHON != 'false' }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ai-test-agent
+        if: ${{ runner.os != 'Windows' }}
+        env:
+          ATA_PIP_INDEX_URL: ${{ secrets.ATA_PIP_INDEX_URL }}
+        run: bash "$ATA_AGENT_DIR/ci/scripts/bootstrap.sh"
+
+      - name: Install ai-test-agent (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        env:
+          ATA_PIP_INDEX_URL: ${{ secrets.ATA_PIP_INDEX_URL }}
+        run: '& "$env:ATA_AGENT_DIR/ci/scripts/bootstrap.ps1"'
+
+      - name: Materialise application secrets
+        env:
+          SECRETS_DOTENV: ${{ secrets.ATA_SECRETS_DOTENV }}
+        run: |
+          umask 077
+          printf '%s\n' "$SECRETS_DOTENV" > "$RUNNER_TEMP/ata-secrets.env"
+          echo "ATA_SECRETS_FILE=$RUNNER_TEMP/ata-secrets.env" >> "$GITHUB_ENV"
+
+      - name: Preflight (ata doctor)
+        env:
+          INPUT_ENV: ${{ inputs.environment }}
+        run: |
+          ENV_ARGS=(); [ -n "$INPUT_ENV" ] && ENV_ARGS=(--env "$INPUT_ENV")
+          "$ATA_PY" -m ai_test_agent doctor -p "$ATA_PROJECT" "${ENV_ARGS[@]}" --secrets-file "$ATA_SECRETS_FILE"
+
+      - name: Run tests
+        id: run
+        shell: bash
+        env:
+          INPUT_MODE: ${{ inputs.mode || 'execute' }}
+          INPUT_ENV: ${{ inputs.environment }}
+          INPUT_TESTS: ${{ inputs.tests }}
+          INPUT_TAGS: ${{ inputs.tags }}
+          INPUT_SELECTION: ${{ inputs.selection }}
+          INPUT_WORKERS: ${{ inputs.workers || '2' }}
+          INPUT_MAX_COST: ${{ inputs.max_cost_usd || '20' }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          set +e
+          ARGS=(--mode "$INPUT_MODE" --run-dir "$RUN_DIR" --run-id "${GITHUB_RUN_ID}-${{ matrix.shard }}" --shard "$SHARD"
+                --workers "$INPUT_WORKERS" --max-cost "$INPUT_MAX_COST" --secrets-file "$ATA_SECRETS_FILE" --no-interactive)
+          [ -n "$INPUT_ENV" ] && ARGS+=(--env "$INPUT_ENV")
+          [ -n "$INPUT_TESTS" ] && ARGS+=(--tests "$INPUT_TESTS")
+          [ -n "$INPUT_TAGS" ] && ARGS+=(--tags "$INPUT_TAGS")
+          [ -n "$INPUT_PUBLISH" ] && ARGS+=(--publish "$INPUT_PUBLISH")
+          read -r -a EXTRA <<< "$INPUT_SELECTION"
+          "$ATA_PY" -m ai_test_agent run -p "$ATA_PROJECT" "${ARGS[@]}" "${EXTRA[@]}"
+          CODE=$?
+          echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "ai-test-agent exit code: $CODE (0 ok, 1 failed tests, 2 errors/blocked, 3 config, 4 preflight, 5 budget)"
+          exit 0
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ata-results-${{ matrix.shard }}
+          path: ${{ env.RUN_DIR }}
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Propose changes as a pull request
+        if: ${{ always() && (inputs.open_pr || github.event_name == 'schedule') && steps.run.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_BASE: ${{ vars.ATA_PR_BASE || github.ref_name }}
+          INPUT_MODE: ${{ inputs.mode || 'execute' }}
+        run: |
+          bash "$ATA_AGENT_DIR/ci/scripts/open_pr.sh" "$RUN_DIR" "$PR_BASE" \
+            "ai-test-agent/${INPUT_MODE}-${GITHUB_RUN_ID}-${{ matrix.shard }}" \
+            "ai-test-agent (${INPUT_MODE}): proposed changes from run ${GITHUB_RUN_ID}"
+
+      - name: Fail the job when tests failed
+        if: ${{ steps.run.outputs.exit_code != '0' }}
+        run: exit ${{ steps.run.outputs.exit_code }}
+
+      # Optional: rich test annotations from junit.xml with a marketplace action your organisation allows, e.g.
+      # - uses: mikepenz/action-junit-report@v4
+      #   if: always()
+      #   with: { report_paths: "${{ env.RUN_DIR }}/junit.xml" }
+
+  merge:
+    name: merge shard reports
+    needs: run
+    if: ${{ always() && vars.ATA_SHARDS != '' && vars.ATA_SHARDS != '[1]' }}
+    runs-on: ${{ vars.ATA_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: ${{ vars.ATA_SETUP_PYTHON != 'false' }}
+        with:
+          python-version: "3.12"
+      - name: Install ai-test-agent (no browser needed)
+        if: ${{ runner.os != 'Windows' }}
+        env:
+          ATA_PIP_INDEX_URL: ${{ secrets.ATA_PIP_INDEX_URL }}
+          ATA_INSTALL_BROWSERS: "false"
+        run: bash "$ATA_AGENT_DIR/ci/scripts/bootstrap.sh"
+      - name: Install ai-test-agent (Windows, no browser needed)
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        env:
+          ATA_PIP_INDEX_URL: ${{ secrets.ATA_PIP_INDEX_URL }}
+          ATA_INSTALL_BROWSERS: "false"
+        run: '& "$env:ATA_AGENT_DIR/ci/scripts/bootstrap.ps1"'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ata-results-*
+          path: shards
+      - name: Merge
+        run: |
+          "$ATA_PY" -m ai_test_agent report merge shards/* --out ata-results/merged || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ata-results-merged
+          path: ata-results/merged

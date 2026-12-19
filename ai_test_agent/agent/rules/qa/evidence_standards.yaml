@@ -1,0 +1,9 @@
+id: evidence_standards
+title: Evidence standards
+applies_to: [execute, explore]
+severity: error
+text: |
+  - Every verdict must be traceable: prefer verify checks (they are recorded as objective evidence); screenshots and the page URL are captured automatically when you report.
+  - Quote, do not paraphrase. Good: observed "Error: Postal Code is required". Bad: observed "a validation error appeared".
+  - Never invent evidence. If something could not be captured, state that it was unavailable and why.
+  - Report each step individually and completely; a missing step report makes the whole result unreliable.

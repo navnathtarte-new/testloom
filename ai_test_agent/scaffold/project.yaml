@@ -1,0 +1,191 @@
+# ai-test-agent project configuration
+# ---------------------------------------------------------------------------------------------------
+# Everything project-specific lives in this file (and the folders next to it). The agent itself has no
+# knowledge of any application. Only the keys you want to change are needed; every other key falls back to
+# the built-in defaults (see ai_test_agent/config/defaults.yaml).
+#
+# Values may reference environment variables:  ${VAR}   ${VAR:-default}   ${VAR:?error message}
+# Secrets (passwords, API keys, tokens) must ALWAYS come from environment variables or --secrets-file.
+# Any key can be overridden at run time:  --set llm.model=...   or   ATA_SET__llm__model=...
+# ---------------------------------------------------------------------------------------------------
+
+version: 1
+
+project:
+  name: __PROJECT_NAME__
+  description: "Short description of the application under test"
+
+# ---------------------------------------------------------------- environments
+environment: qa                    # default; override with --env or ATA_ENV
+environments:
+  qa:
+    base_url: "${APP_BASE_URL:-https://qa.example.com}"
+    # Extra hosts the agent may navigate to (SSO pages, CDNs used for downloads, ...). The base_url host is always allowed.
+    allowed_domains: []
+    vars: {}                       # environment-specific test data, available as {{data.name}}
+  # uat:
+  #   base_url: https://uat.example.com
+  #   overrides:                   # any config section can be overridden per environment
+  #     browser: {headless: true}
+  # prod:
+  #   base_url: https://www.example.com
+  #   read_only: true              # destructive actions are always blocked here
+
+# ------------------------------------------------------------------- personas
+default_persona: standard
+personas:
+  standard:
+    description: "Regular signed-in user"
+    username: "${APP_USER}"
+    password: "${APP_PASSWORD}"
+    # totp_secret: "${APP_TOTP_SECRET}"   # base32 secret or otpauth:// URI for MFA-enabled test accounts
+    # storage_state: "env:APP_STORAGE_STATE"   # pre-captured session (SSO/MFA) - see 'ata auth'
+  # admin:
+  #   username: "${APP_ADMIN_USER}"
+  #   password: "${APP_ADMIN_PASSWORD}"
+
+# ---------------------------------------------------------------- authentication
+auth:
+  strategy: form                   # none | form | steps | storage_state | basic | headers | script
+  login_url: /login
+  verify_url: /                    # page used to check that a cached session is still signed in
+  form:
+    username_selector: "#username"
+    password_selector: "#password"
+    submit_selector: "button[type=submit]"
+    # next_selector: "#next"        # two-step logins (username -> Next -> password)
+    # totp_selector: "#otp"
+  success:
+    url_not_contains: /login       # or url_contains / selector / text
+    timeout_s: 45
+  logged_out:
+    url_contains: [/login]
+  session_cache: run               # off | run (log in once per persona per run) | persistent (reuse across runs, gitignored)
+  # identity_check:                # verify the signed-in user matches the persona
+  #   expression: "document.querySelector('[data-test=current-user]')?.textContent"
+  #   expect_contains: "{{persona.username}}"
+  # steps:                         # strategy: steps - declarative login for any flow (Okta, Entra ID, custom)
+  #   - goto: /login
+  #   - fill: {selector: "#user", value: "{{persona.username}}"}
+  #   - click: {role: button, name: Next}
+  #   - fill: {label: Password, value: "{{persona.password}}"}
+  #   - click: {role: button, name: Sign in}
+  #   - click_if_visible: {selector: "#stay-signed-in-no", timeout_s: 5}
+  #   - wait_for: {url_contains: /home}
+  # script: "my_hooks.login:sign_in"   # strategy: script - Python function(page, persona, env, config)
+
+# -------------------------------------------------------------------- browser
+browser:
+  engine: chromium                 # chromium | firefox | webkit
+  channel: ""                      # chrome | msedge -> use the installed browser (no 'playwright install' needed)
+  headless: auto                   # auto = headless in CI or without a display
+  # connect_cdp: http://127.0.0.1:9222   # attach to an already running Chrome (e.g. SSO-managed machines)
+  # reuse_cdp_context: true              # use its existing, already signed-in context
+  viewport: {width: 1440, height: 900}
+  # device: "iPhone 13"            # mobile emulation
+  # locale: en-GB
+  # timezone: Europe/London
+  test_id_attributes: [data-testid, data-test, data-qa, data-cy]
+  # init_scripts: [helpers/app-helpers.js]   # JS injected into every page (app-specific helper library)
+  record:
+    trace: retain-on-failure       # off | on | retain-on-failure (Playwright trace.zip per test)
+    video: "off"
+    screenshots: each_step         # each_step | failures | off
+
+# ------------------------------------------------------------------------ LLM
+llm:
+  provider: anthropic              # anthropic | openai | azure_openai | package.module:ClassName
+  model: claude-sonnet-4-5
+  api_key_env: ANTHROPIC_API_KEY
+  max_tokens: 4096
+  # Anthropic-compatible gateway / proxy example (no code changes needed):
+  #   base_url: https://llm-gateway.example.com
+  #   path: /llm/anthropic/v1/model/{model}/messages
+  #   auth_header: x-api-key        # or Authorization with auth_scheme: Bearer
+  #   model_in_body: false
+  #   anthropic_version: null       # omit the header ...
+  #   body_extras: {anthropic_version: bedrock-2023-05-31}   # ... and send it in the body (AWS Bedrock proxies)
+  #   prompt_caching: false         # only if the gateway rejects cache_control
+  # OpenAI / Azure OpenAI / OpenAI-compatible (Ollama, vLLM, LiteLLM):
+  #   provider: openai | azure_openai
+  #   base_url: https://<resource>.openai.azure.com      (azure)   http://localhost:11434/v1 (ollama)
+  #   deployment: gpt-4o             (azure)
+  #   api_key_env: AZURE_OPENAI_API_KEY
+  #   max_tokens_param: max_completion_tokens   # for newer OpenAI models
+  # ca_bundle: /etc/ssl/certs/corp-ca.pem       # corporate TLS inspection
+  pricing:                         # USD per million tokens - enables cost reporting and budgets
+    input_per_mtok: 3.0            # cache prices default to input x0.1 (read) / x1.25 (write) when omitted
+    output_per_mtok: 15.0
+    cache_read_per_mtok: 0.3
+    cache_write_per_mtok: 3.75
+
+# ---------------------------------------------------------------------- agent
+agent:
+  max_tool_calls: 150              # per test
+  max_minutes: 20                  # per test
+  run_budget:
+    max_cost_usd: 20               # whole run; 0 = unlimited (remaining tests are skipped when reached)
+  verdict_review:
+    challenge_unverified_pass: true
+    double_check_failures: true
+
+run:
+  workers: 1
+  retries: 0                       # retry tests that end in 'error' (infrastructure/agent problems)
+  fail_on: [failed, error]         # statuses that make the process exit non-zero
+
+# ----------------------------------------------------------------- guardrails
+guardrails:
+  destructive_policy: confirm      # confirm | block | allow
+  # destructive_keywords: [delete, remove, ...]   # replaces the built-in list
+
+# ---------------------------------------------------------------- test sources
+sources:
+  default: files                   # files | azure_devops | testrail | jira_xray
+  files:
+    paths: ["testcases/**/*.yaml", "testcases/**/*.feature", "testcases/**/*.md", "testcases/**/*.csv"]
+    charters: ["charters/**/*.yaml"]
+  # azure_devops:
+  #   org_url: https://dev.azure.com/my-org
+  #   project: My Project
+  #   pat_env: ADO_PAT
+  # testrail:
+  #   url: https://mycompany.testrail.io
+  #   user_env: TESTRAIL_USER
+  #   api_key_env: TESTRAIL_API_KEY
+  #   project_id: 1
+  # jira_xray:
+  #   deployment: cloud             # cloud | server
+  #   client_id_env: XRAY_CLIENT_ID
+  #   client_secret_env: XRAY_CLIENT_SECRET
+  #   project_key: PROJ
+
+# ------------------------------------------------------- test data and context
+data:
+  vars: {}                         # global test data: {{data.key}}; generators: {{unique}}, {{random:6}}, {{date:+3d}}
+  files_dir: data                  # files the agent may upload
+prompts:
+  app_context_file: context.md     # what the agent should know about the application
+learning:
+  replay: auto                     # off | record | auto (replay learned flows, AI on drift) | only
+
+# --------------------------------------------- code modes (generate / heal)
+# code:
+#   root: ..                        # repository root, relative to this file
+#   framework: "Playwright Test (TypeScript)"
+#   test_path_template: "tests/generated/{slug}.spec.ts"
+#   examples: ["tests/**/*.spec.ts"]
+#   conventions_file: conventions.md
+#   write_globs: ["tests/**", "pages/**"]
+#   commands:
+#     compile: "npx tsc --noEmit"
+#     test: "npx playwright test {file} --reporter=junit"
+#     test_single: "npx playwright test -g {test_name} --reporter=junit"
+#     allow: ["npx playwright test", "npx tsc"]
+#   results:
+#     junit_globs: ["test-results/**/*.xml"]
+
+reporting:
+  output_dir: ata-results
+  formats: [json, junit, html, markdown]
+  # publish: [azure_devops]        # also: testrail, jira_xray (or --publish on the command line)

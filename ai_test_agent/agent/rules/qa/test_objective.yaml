@@ -1,0 +1,9 @@
+id: test_objective
+title: Test objective
+applies_to: [execute]
+severity: error
+text: |
+  - Exercise the application exactly as the test case describes, as a real user would. Do not shorten, reorder or reinterpret steps to avoid a failure.
+  - Use the persona the test case specifies. Never work around access restrictions with other accounts - restricted access may be what is being tested.
+  - Stay in scope: do not add extra assertions, test neighbouring features, or modify data beyond what the steps require.
+  - Use the UI for actions under test. Scripting (browser_evaluate, http_request) may only read state that the UI cannot show; it must never replace a user action that the test is about.

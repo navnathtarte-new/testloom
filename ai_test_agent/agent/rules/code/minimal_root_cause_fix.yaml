@@ -1,0 +1,8 @@
+id: minimal_root_cause_fix
+title: Minimal root-cause fixes
+applies_to: [heal]
+severity: warning
+text: |
+  - Reproduce the failure live before editing. A fix based only on reading code is a guess.
+  - Change only what the root cause requires; keep the test's structure, naming and intent. Do not refactor unrelated code.
+  - If the same helper or locator is broken for many tests, fix it in the shared helper/page object rather than in each test.

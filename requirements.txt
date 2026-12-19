@@ -1,0 +1,4 @@
+# Runtime dependencies. The LLM and test-management connectors use only the
+# Python standard library, so restricted runners only need these two packages.
+playwright>=1.40
+PyYAML>=6.0

@@ -1,0 +1,166 @@
+# ai-test-agent - Azure Pipelines template
+# ---------------------------------------------------------------------------------------------------------
+# Copy to your repository (e.g. pipelines/ai-test-agent.yml) and create a pipeline from it.
+# Secrets come from a variable group (default name: ai-test-agent) - mark them secret:
+#   ANTHROPIC_API_KEY | OPENAI_API_KEY | AZURE_OPENAI_API_KEY | ATA_LLM_API_KEY   (whichever llm config uses)
+#   ATA_SECRETS_DOTENV   multi-line KEY=VALUE with application secrets (APP_USER, APP_PASSWORD, ADO_PAT, ...)
+#   ATA_PIP_INDEX_URL    optional private package index (Artifactory/Azure Artifacts) incl. credentials
+# Non-secret variables in the group (optional): ATA_BROWSER_CHANNEL (chrome|msedge), ATA_PROJECT, ATA_AGENT_DIR
+# Self-hosted agents: set the agentPool parameter; turn setupPython off when the agent has no Python tool cache.
+# Steps use the Bash task - Windows agents need Git Bash on PATH (or swap bootstrap.sh for bootstrap.ps1).
+# ---------------------------------------------------------------------------------------------------------
+trigger: none
+
+parameters:
+  - name: mode
+    type: string
+    default: execute
+    values: [execute, explore, replay, generate, heal]
+  - name: environment
+    type: string
+    default: " "
+  - name: tests
+    type: string
+    default: " "
+  - name: tags
+    type: string
+    default: " "
+  - name: selection
+    displayName: "Extra selection args (e.g. --source azure_devops --plan 12 --suite 34)"
+    type: string
+    default: " "
+  - name: workers
+    type: number
+    default: 2
+  - name: shards
+    type: object
+    default: [1]
+  - name: maxCostUsd
+    type: number
+    default: 20
+  - name: publish
+    displayName: "Publish to (azure_devops,testrail,jira_xray)"
+    type: string
+    default: " "
+  - name: vmImage
+    displayName: "Microsoft-hosted image (ignored when agentPool is set)"
+    type: string
+    default: ubuntu-latest
+  - name: agentPool
+    displayName: "Self-hosted agent pool name (blank = Microsoft-hosted)"
+    type: string
+    default: " "
+  - name: setupPython
+    displayName: "Install Python 3.12 with UsePythonVersion (turn off on locked-down self-hosted agents)"
+    type: boolean
+    default: true
+
+variables:
+  - group: ai-test-agent
+  - name: ATA_PROJECT_DIR
+    value: $[ coalesce(variables['ATA_PROJECT'], 'qa/ata') ]
+  - name: ATA_AGENT_PATH
+    value: $[ coalesce(variables['ATA_AGENT_DIR'], 'ai-driven-test-agent') ]
+
+stages:
+  - stage: test
+    jobs:
+      - ${{ each shard in parameters.shards }}:
+          - job: shard_${{ shard }}
+            displayName: ai-test-agent shard ${{ shard }}
+            timeoutInMinutes: 300
+            pool:
+              ${{ if eq(replace(parameters.agentPool, ' ', ''), '') }}:
+                vmImage: ${{ parameters.vmImage }}
+              ${{ else }}:
+                name: ${{ parameters.agentPool }}
+            variables:
+              RUN_DIR: $(Build.ArtifactStagingDirectory)/ata-results/shard-${{ shard }}
+            steps:
+              - checkout: self
+                persistCredentials: true
+
+              - ${{ if eq(parameters.setupPython, true) }}:
+                  - task: UsePythonVersion@0
+                    inputs:
+                      versionSpec: "3.12"
+
+              - bash: bash "$(ATA_AGENT_PATH)/ci/scripts/bootstrap.sh"
+                displayName: Install ai-test-agent
+                env:
+                  ATA_PIP_INDEX_URL: $(ATA_PIP_INDEX_URL)
+
+              - bash: |
+                  umask 077
+                  case "$SECRETS_DOTENV" in '$('*')') SECRETS_DOTENV="" ;; esac
+                  printf '%s\n' "$SECRETS_DOTENV" > "$(Agent.TempDirectory)/ata-secrets.env"
+                displayName: Materialise application secrets
+                env:
+                  SECRETS_DOTENV: $(ATA_SECRETS_DOTENV)
+
+              - bash: |
+                  ENV_ARGS=(); [ -n "${INPUT_ENV// /}" ] && ENV_ARGS=(--env "${INPUT_ENV// /}")
+                  "$(ATA_PY)" -m ai_test_agent doctor -p "$(ATA_PROJECT_DIR)" "${ENV_ARGS[@]}" --secrets-file "$(Agent.TempDirectory)/ata-secrets.env"
+                displayName: Preflight (ata doctor)
+                env:
+                  INPUT_ENV: ${{ parameters.environment }}
+                  ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
+                  OPENAI_API_KEY: $(OPENAI_API_KEY)
+                  AZURE_OPENAI_API_KEY: $(AZURE_OPENAI_API_KEY)
+                  ATA_LLM_API_KEY: $(ATA_LLM_API_KEY)
+
+              - bash: |
+                  set +e
+                  ARGS=(--mode "${{ parameters.mode }}" --run-dir "$(RUN_DIR)" --run-id "$(Build.BuildId)-${{ shard }}"
+                        --shard "${{ shard }}/${{ length(parameters.shards) }}" --workers "${{ parameters.workers }}"
+                        --max-cost "${{ parameters.maxCostUsd }}" --secrets-file "$(Agent.TempDirectory)/ata-secrets.env" --no-interactive)
+                  [ -n "${INPUT_ENV// /}" ] && ARGS+=(--env "${INPUT_ENV// /}")
+                  [ -n "${INPUT_TESTS// /}" ] && ARGS+=(--tests "${INPUT_TESTS// /}")
+                  [ -n "${INPUT_TAGS// /}" ] && ARGS+=(--tags "${INPUT_TAGS// /}")
+                  [ -n "${INPUT_PUBLISH// /}" ] && ARGS+=(--publish "${INPUT_PUBLISH// /}")
+                  read -r -a EXTRA <<< "$INPUT_SELECTION"
+                  "$(ATA_PY)" -m ai_test_agent run -p "$(ATA_PROJECT_DIR)" "${ARGS[@]}" "${EXTRA[@]}"
+                  CODE=$?
+                  echo "##vso[task.setvariable variable=ATA_EXIT_CODE]$CODE"
+                  echo "ai-test-agent exit code: $CODE (0 ok, 1 failed tests, 2 errors/blocked, 3 config, 4 preflight, 5 budget)"
+                  exit 0
+                displayName: Run tests
+                env:
+                  INPUT_ENV: ${{ parameters.environment }}
+                  INPUT_TESTS: ${{ parameters.tests }}
+                  INPUT_TAGS: ${{ parameters.tags }}
+                  INPUT_SELECTION: ${{ parameters.selection }}
+                  INPUT_PUBLISH: ${{ parameters.publish }}
+                  ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
+                  OPENAI_API_KEY: $(OPENAI_API_KEY)
+                  AZURE_OPENAI_API_KEY: $(AZURE_OPENAI_API_KEY)
+                  ATA_LLM_API_KEY: $(ATA_LLM_API_KEY)
+                  SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+              - task: PublishTestResults@2
+                condition: always()
+                inputs:
+                  testResultsFormat: JUnit
+                  testResultsFiles: $(RUN_DIR)/junit.xml
+                  testRunTitle: ai-test-agent ${{ parameters.mode }} shard ${{ shard }}
+                  failTaskOnFailedTests: false
+
+              - task: PublishPipelineArtifact@1
+                condition: always()
+                inputs:
+                  targetPath: $(RUN_DIR)
+                  artifact: ata-results-${{ shard }}
+
+              # Optional: propose generated/healed tests and learned replays as an Azure Repos pull request.
+              # - bash: |
+              #     LIST="$(RUN_DIR)/changed_files.txt"; [ -s "$LIST" ] || exit 0
+              #     BRANCH="ai-test-agent/${{ parameters.mode }}-$(Build.BuildId)-${{ shard }}"
+              #     git checkout -b "$BRANCH" && xargs -a "$LIST" git add -- && git commit -m "ai-test-agent proposed changes" \
+              #       && git push origin "$BRANCH" \
+              #       && az repos pr create --source-branch "$BRANCH" --target-branch "$(Build.SourceBranchName)" \
+              #            --title "ai-test-agent (${{ parameters.mode }}) $(Build.BuildId)" --auto-complete false
+              #   env: { AZURE_DEVOPS_EXT_PAT: $(System.AccessToken) }
+
+              - bash: exit $(ATA_EXIT_CODE)
+                displayName: Fail when tests failed
+                condition: and(always(), ne(variables['ATA_EXIT_CODE'], ''), ne(variables['ATA_EXIT_CODE'], '0'))

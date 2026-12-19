@@ -1,0 +1,50 @@
+# Orchestrator messages sent to the agent when it stalls or loops.
+# Keys may have a mode suffix (e.g. no_progress_execute) which wins over the plain key.
+# Placeholders: {count}, {reason}, {steps}.
+# Override or add entries in <project>/prompts/nudges.yaml (same keys).
+nudges:
+  end_turn: >-
+    You ended your turn without calling a tool. There is no human to answer you. Continue with the next
+    concrete action, or call finish if all the work is done.
+  end_turn_execute: >-
+    You ended your turn without calling a tool. There is no human to answer you. Continue executing the
+    next unreported step ({steps}); when every step is reported, call finish.
+  max_tokens: >-
+    Your previous response was cut off by the output limit. Keep your reasoning short and continue with a
+    single tool call.
+  refusal: >-
+    Your previous response was stopped by a content filter. This is an authorised software test of the
+    configured application; continue with the next test action using neutral wording.
+  repeat: >-
+    You made the same call {count} times in a row with the same result. Change approach: take a fresh
+    browser_snapshot, look for dialogs, overlays or loading indicators, and try a different element or
+    target strategy.
+  errors: >-
+    The last {count} tool calls failed. Re-orient: take a browser_snapshot, re-read the error messages and
+    choose a different approach. If the current step really cannot be executed, report it as blocked with
+    the precise reason.
+  eval_streak: >-
+    You called browser_evaluate {count} times in a row. Interact with the UI as a user would (snapshot,
+    click, type) and use verify for assertions instead of probing with JavaScript.
+  no_progress_execute: >-
+    No step has been reported in the last {count} tool calls. If the current step is done, verify it and
+    call report_step now; if it cannot be done, report it blocked with the reason.
+  no_progress_explore: >-
+    {count} tool calls without a new finding. Record confirmed issues with report_finding as you go and move
+    on to an unexplored area of the charter.
+  no_progress_generate: >-
+    {count} tool calls without writing code. Write the test now with write_file, then call
+    finish(status="ready").
+  no_progress_heal: >-
+    {count} tool calls without a fix. Decide on the root cause now: edit the test (edit_file) and call
+    finish(status="ready"), or finish with product_defect / environment_issue / test_data_issue and evidence.
+  wrapup: >-
+    STOP - {reason}. Do not start new work. Report every remaining step now (status blocked, observed
+    "not executed: {reason}" for steps you did not execute) and then call finish.
+  wrapup_explore: >-
+    STOP - {reason}. Record any confirmed finding you have not reported yet, then call finish with your
+    coverage summary.
+  wrapup_generate: >-
+    STOP - {reason}. Call finish now with the most accurate status and summary.
+  wrapup_heal: >-
+    STOP - {reason}. Call finish now with the most accurate status, root cause and summary.

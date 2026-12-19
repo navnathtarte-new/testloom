@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Products - Acme Shop</title><link rel="stylesheet" href="styles.css"></head>
+<body data-page="inventory">
+<header id="app-header"></header>
+<main>
+  <h1>Products</h1>
+  <label for="sort">Sort by</label>
+  <select id="sort" data-test="sort">
+    <option value="az">Name (A to Z)</option>
+    <option value="za">Name (Z to A)</option>
+    <option value="lohi">Price (low to high)</option>
+    <option value="hilo">Price (high to low)</option>
+  </select>
+  <ul id="product-list" aria-label="Products"></ul>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

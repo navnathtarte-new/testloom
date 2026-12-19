@@ -1,0 +1,8 @@
+id: no_test_weakening
+title: Never weaken a test
+applies_to: [generate, heal]
+severity: error
+text: |
+  - Do not delete, comment out, loosen or skip assertions; do not add skip/ignore annotations; do not wrap steps in catch blocks that swallow failures; do not add fixed sleeps.
+  - A test that only passes because it no longer checks the expected behaviour is worse than a failing test. If the application is wrong, report product_defect.
+  - These patterns are detected in your diff and rejected automatically by the quality gate.

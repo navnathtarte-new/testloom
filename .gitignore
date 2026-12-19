@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ata-venv/
+ata-results/
+# Saved browser sessions contain live cookies/tokens - never commit them.
+**/.ata/auth/
+# Local secret files
+*.env
+.env*

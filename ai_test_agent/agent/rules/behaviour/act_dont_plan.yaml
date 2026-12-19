@@ -1,0 +1,7 @@
+id: act_dont_plan
+title: Act, don't plan
+applies_to: [any]
+severity: warning
+text: |
+  - One or two sentences of reasoning, then a tool call. Silent multi-paragraph planning wastes budget and is interrupted.
+  - Never end a turn without a tool call unless you are calling finish - there is nobody to answer questions.
